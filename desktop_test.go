@@ -106,6 +106,13 @@ func newBench(t *testing.T, src string) *bench {
 	return b
 }
 
+// until chạy vòng lặp thông điệp tới khi ok trả true, tối đa 5 giây.
+func (b *bench) until(ok func() bool) {
+	for end := time.Now().Add(5 * time.Second); !ok() && time.Now().Before(end); b.pump(5 * time.Millisecond) {
+	}
+	b.pump(0)
+}
+
 // pump chạy vòng lặp thông điệp tới khi hết việc và đã qua d.
 func (b *bench) pump(d time.Duration) {
 	end := time.Now().Add(d)

@@ -41,6 +41,10 @@ const (
 	boxFont     = "Consolas" // Cascadia Mono trong RichEdit bị cắt dấu tầng hai: "Ễ" thành "Ê"
 )
 
+// boxSend cần uintptrescapes như user: thiếu nó thì ngăn xếp nới ra giữa lời gọi là RichEdit đọc và ghi vào chỗ cũ đã bỏ
+// (TestStack bắt lỗi này).
+//
+//go:uintptrescapes
 func boxSend(box uintptr, msg uint32, wp, lp uintptr) uintptr {
 	return user("SendMessageW", box, uintptr(msg), wp, lp)
 }

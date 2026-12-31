@@ -25,7 +25,13 @@ jobs:
         with:
           go-version: stable
       - run: go vet ./...
-      - run: go test -count=1 ./...
+      - name: Test
+        run: |
+          go test -count=1 ./... 2>&1 | Tee-Object test.txt
+          if ($LASTEXITCODE) {
+            Select-String '_test\.go:\d+: (?!=== RUN)|^panic|^--- FAIL' test.txt | Select-Object -First 10 | ForEach-Object { "::error::$($_.Line.Trim())" }
+            exit 1
+          }
       - name: Build
         run: |
           go build -trimpath -ldflags "-s -w -H windowsgui" -o dist/mdlite.exe .

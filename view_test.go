@@ -78,7 +78,7 @@ func TestFind(t *testing.T) {
 		user("PostMessageW", b.edit, 0x102 /*CHAR*/, uintptr(c), 0)
 	}
 	user("PostMessageW", b.edit, wmKeyDown, vkReturn, 0)
-	b.pump(100 * time.Millisecond)
+	b.until(func() bool { return utf(b.query) == "kím" })
 	if s := utf(b.query); s != "kím" {
 		t.Errorf("gõ vào ô tìm ra %q", s)
 	}

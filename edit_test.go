@@ -313,13 +313,13 @@ func TestEditPlace(t *testing.T) {
 	start := time.Now()
 	b.openSource()
 	t.Log("mở mã nguồn 1,4 MB:", time.Since(start))
-	if d := time.Since(start); d > time.Second {
+	if d := time.Since(start); d > 5*time.Second { // lỗi cũ là cả phút; máy bận thì khoảng 1 giây
 		t.Errorf("mở mã nguồn file to mất %v", d)
 	}
 	start = time.Now()
 	b.theme(true) // từng treo cả phút ở đây
 	b.theme(false)
-	if d := time.Since(start); d > time.Second {
+	if d := time.Since(start); d > 5*time.Second { // lỗi cũ là cả phút; máy bận thì khoảng 1 giây
 		t.Errorf("đổi sáng tối mất %v", d)
 	}
 	if b.dirty {
@@ -348,12 +348,12 @@ func TestEditTyping(t *testing.T) {
 		user("PostMessageW", b.box, 0x102 /*CHAR*/, uintptr(c), 0)
 	}
 	user("PostMessageW", b.box, wmKeyDown, vkReturn, 0)
-	b.pump(200 * time.Millisecond)
+	b.until(func() bool { return utf(b.boxText()) == "Tiếng ẫ\rcũ" && b.dirty })
 	if s := utf(b.boxText()); s != "Tiếng ẫ\rcũ" || !b.dirty {
 		t.Errorf("gõ ra %q, dirty %v", s, b.dirty)
 	}
 	user("PostMessageW", b.box, wmKeyDown, vkEscape, 0)
-	b.pump(200 * time.Millisecond)
+	b.until(func() bool { return !b.editing })
 	if b.editing || len(b.tabs) != 1 || utf(b.doc.blocks[0].text) != "Tiếng ẫ cũ" {
 		t.Errorf("Esc trong ô soạn: còn sửa %v, đọc thấy %q", b.editing, utf(b.doc.blocks[0].text))
 	}
