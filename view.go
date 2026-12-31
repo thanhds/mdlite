@@ -60,6 +60,9 @@ type view struct {
 
 	w, h, x0, colW int32 // h không tính thanh tab
 	strip          int32 // chiều cao thanh tab, 0 khi chỉ có một file
+	side           int32 // bề rộng mục lục, 0 khi không hiện
+	sideHover      int   // -1 là không trỏ vào mục nào
+	tocOffByUser   bool  // người dùng đã tắt mục lục
 	dpi, zoom      float64
 	wheel          float64
 
@@ -84,12 +87,12 @@ type view struct {
 }
 
 const (
-	timerIdle, timerWatch, timerSettle, timerDrag           = 1, 2, 3, 4
-	bottomPad                                               = 56
-	columnMax                                               = 820
-	className                                               = "mdlite"
-	wmFindKey, wmFindReady, wmChosen, wmPicture, wmBoxReady = wmApp, wmApp + 1, wmApp + 2, wmApp + 3, wmApp + 4
-	wmMakeBox                                               = wmApp + 10 // gửi cho luồng gõ, không cho cửa sổ
+	timerIdle, timerWatch, timerSettle, timerDrag, timerOutline = 1, 2, 3, 4, 5
+	bottomPad                                                   = 56
+	columnMax                                                   = 820
+	className                                                   = "mdlite"
+	wmFindKey, wmFindReady, wmChosen, wmPicture, wmBoxReady     = wmApp, wmApp + 1, wmApp + 2, wmApp + 3, wmApp + 4
+	wmMakeBox                                                   = wmApp + 10 // gửi cho luồng gõ, không cho cửa sổ
 )
 
 // ---- tài liệu ----
@@ -136,6 +139,7 @@ func (v *view) show(d doc, s stamp, err error) {
 	v.failed = err != nil
 	old, top, off := v.doc.blocks, v.top, v.off
 	v.doc, v.read, v.seen, v.hint = d, s, s, v.path == ""
+	v.setOutline(d.outline())
 	v.heavy = v.heavy || s.size > 256<<10
 	v.a, v.b, v.hover, v.pressed, v.dragging = pos{}, pos{}, 0, 0, false
 	clear(sizes)
@@ -244,9 +248,10 @@ func (v *view) measureWindow() {
 		v.strip = v.r.ui(v, stripHeight)
 	}
 	v.h -= v.strip
-	side := v.r.px(28)
-	v.colW = max(min(v.w-2*side, v.r.px(columnMax)), 1)
-	v.x0 = max((v.w-v.colW)/2, side)
+	v.side = v.sideFor()
+	pad, room := v.r.px(28), v.w-v.side
+	v.colW = max(min(room-2*pad, v.r.px(columnMax)), 1)
+	v.x0 = v.side + max((room-v.colW)/2, pad)
 	v.idle = 0
 	user("SetTimer", v.hwnd, timerIdle, 15, 0)
 }
@@ -267,6 +272,9 @@ func (v *view) ensure(i int) *layout {
 func (v *view) scrollBy(dy int32) {
 	n := len(v.doc.blocks)
 	defer user("InvalidateRect", v.hwnd, 0, 0)
+	if dy != 0 {
+		v.picked = -1
+	}
 	if n == 0 {
 		v.top, v.off = 0, 0
 		v.syncBar()
@@ -330,7 +338,7 @@ func (v *view) syncBar() {
 }
 
 func (v *view) scrollTo(y int32) {
-	v.top, v.off = 0, 0
+	v.top, v.off, v.picked = 0, 0, -1
 	for v.top < len(v.doc.blocks)-1 && y >= v.doc.blocks[v.top].lay.h {
 		y -= v.doc.blocks[v.top].lay.h
 		v.top++
@@ -626,6 +634,7 @@ func (v *view) onPaint() {
 	old := gdi("SelectObject", mem, bmp)
 	gdi("SetViewportOrgEx", mem, 0, uintptr(v.strip), 0)
 	v.paint(mem)
+	v.paintSide(mem)
 	gdi("SetViewportOrgEx", mem, 0, 0, 0)
 	v.paintTabs(mem)
 	gdi("BitBlt", dc, 0, 0, uintptr(v.w), uintptr(v.h+v.strip), mem, 0, 0, 0xCC0020)
@@ -813,8 +822,7 @@ func (v *view) open(link int32) {
 	switch {
 	case strings.HasPrefix(to, "#"):
 		if i, ok := v.doc.anchor(to[1:]); ok {
-			v.top, v.off = i, 0
-			v.scrollBy(max(0, v.ensure(i).gap-v.r.px(20)))
+			v.toBlock(i)
 		}
 	case isWeb(to):
 		shellOpen(to, "")
@@ -980,7 +988,7 @@ func (k key) mods() (m uintptr) {
 func (k key) inFind() bool {
 	if k.ctrl {
 		switch k.vk {
-		case 'E', 'S', 'F', 'O', 'W', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', vkTab, vkNum0, vkOemPlus, vkAdd, vkOemMinus, vkSubtract:
+		case 'B', 'E', 'S', 'F', 'O', 'W', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9', vkTab, vkNum0, vkOemPlus, vkAdd, vkOemMinus, vkSubtract:
 			return true
 		}
 		return false
@@ -1177,6 +1185,8 @@ func (v *view) onKey(k key) bool {
 		switch vk {
 		case 'F':
 			v.openFind()
+		case 'B':
+			v.toggleOutline()
 		case 'E':
 			v.toggleEdit()
 		case 'S':
@@ -1276,6 +1286,11 @@ func (v *view) onWheel(wp uintptr) {
 		v.setZoom(v.zoom * (1 + 0.1*d))
 		return
 	}
+	if v.side > 0 && v.overSide() {
+		v.tocOff -= int32(d * 3 * float64(v.r.ui(v, sideRow)))
+		user("InvalidateRect", v.hwnd, 0, 0)
+		return
+	}
 	lines := uint32(3)
 	user("SystemParametersInfoW", 0x68, 0, uintptr(unsafe.Pointer(&lines)), 0)
 	step := float64(lines) * float64(v.line())
@@ -1316,6 +1331,11 @@ func (v *view) handle(msg uint32, wp, lp uintptr) (uintptr, bool) {
 			break
 		}
 		v.leaveTabs()
+		if x < v.side && !v.dragging {
+			v.onSide(msg, y-v.strip)
+			break
+		}
+		v.leaveSide()
 		if v.editing { // chỗ này là lề quanh ô tìm
 			setCursor(arrowCursor)
 			break
@@ -1323,6 +1343,7 @@ func (v *view) handle(msg uint32, wp, lp uintptr) (uintptr, bool) {
 		v.onMouse(msg, x, y-v.strip)
 	case wmMouseLeave:
 		v.tracking, v.hover = false, 0
+		v.leaveSide()
 		v.leaveTabs()
 		v.setTitle()
 	case wmCopyData:
@@ -1375,6 +1396,12 @@ func (v *view) handle(msg uint32, wp, lp uintptr) (uintptr, bool) {
 		case timerWatch:
 			if v.path != "" {
 				v.reload()
+			}
+			v.followBox()
+		case timerOutline:
+			user("KillTimer", v.hwnd, timerOutline)
+			if v.editing {
+				v.readOutline()
 			}
 		case timerDrag:
 			v.dragScroll()

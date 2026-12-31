@@ -16,6 +16,7 @@ import (
 // tab là một file đang mở cùng chỗ đang đọc của nó. view nhúng tab đang hiện.
 type tab struct {
 	source
+	outline
 	doc        doc
 	path       string
 	read, seen stamp // bản đang hiện, và lần nhìn file gần nhất

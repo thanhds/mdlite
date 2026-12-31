@@ -50,7 +50,7 @@ var settingsKey = `Software\mdlite`
 // newView tạo cửa sổ còn ẩn, cỡ như lần đóng trước.
 func newView() *view {
 	call(imm32, "ImmDisableIME", 0) // phải gọi trước cửa sổ đầu tiên; xem typist
-	v := &view{r: newRuler(), zoom: 1, dpi: 96, tabHover: -1, tab: &tab{}, decoded: make(chan pixels, 1)}
+	v := &view{r: newRuler(), zoom: 1, dpi: 96, tabHover: -1, sideHover: -1, tab: &tab{}, decoded: make(chan pixels, 1)}
 	proc := windows.NewCallback(func(hwnd, msg, wp, lp uintptr) uintptr {
 		if v.hwnd != 0 {
 			if r, done := v.handle(uint32(msg), wp, lp); done {
@@ -76,7 +76,7 @@ func newView() *view {
 		auto, auto, auto, auto, 0, 0, inst, 0)
 	v.dpi = max(float64(user("GetDpiForWindow", hwnd)), 96)
 
-	w, h := uint64(920), uint64(1040)
+	w, h := uint64(1080), uint64(1040)
 	if k, err := registry.OpenKey(registry.CURRENT_USER, settingsKey, registry.QUERY_VALUE); err == nil {
 		get := func(name string, lo, hi, def uint64) uint64 {
 			if n, _, err := k.GetIntegerValue(name); err == nil && n >= lo && n <= hi {
@@ -86,6 +86,7 @@ func newView() *view {
 		}
 		w, h = get("Width", 200, 10000, w), get("Height", 150, 10000, h)
 		v.zoom = float64(get("Zoom", 50, 300, 100)) / 100
+		v.tocOffByUser = get("Outline", 0, 1, 1) == 0
 		k.Close()
 	}
 	var r rect
@@ -153,6 +154,11 @@ func (v *view) remember() {
 	k.SetDWordValue("Width", uint32(float64(wp.r.r-wp.r.l)*96/v.dpi+0.5))
 	k.SetDWordValue("Height", uint32(float64(wp.r.b-wp.r.t)*96/v.dpi+0.5))
 	k.SetDWordValue("Zoom", uint32(v.zoom*100+0.5))
+	on := uint32(1)
+	if v.tocOffByUser {
+		on = 0
+	}
+	k.SetDWordValue("Outline", on)
 }
 
 // settle làm những việc không gấp, sau khi trang đã hiện.

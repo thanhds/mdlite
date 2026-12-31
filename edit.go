@@ -247,8 +247,9 @@ func (v *view) placeBox() {
 		y += v.r.ui(v, 60)
 	}
 	h := max(v.h+v.strip-y, 1)
-	user("SetWindowPos", v.box, 0, 0, uintptr(y), uintptr(v.w), uintptr(h), 0x14 /*NOZORDER | NOACTIVATE*/)
-	r := rect{v.x0, v.r.ui(v, 16), v.x0 + v.colW, h}
+	user("SetWindowPos", v.box, 0, uintptr(v.side), uintptr(y), uintptr(v.w-v.side), uintptr(h), 0x14 /*NOZORDER | NOACTIVATE*/)
+	x := v.x0 - v.side
+	r := rect{x, v.r.ui(v, 16), x + v.colW, h}
 	boxSend(v.box, emSetRect, 0, uintptr(unsafe.Pointer(&r)))
 	boxSend(v.box, emSetZoom, uintptr(v.zoom*100+0.5), 100)
 }
@@ -338,9 +339,11 @@ func (v *view) boxReady(box, id uintptr) {
 
 func (v *view) startEdit() {
 	line := v.lineAtTop()
+	v.hadToc = len(v.entries) > 1
 	v.editing = true
 	v.resized()
 	v.boxShow(line)
+	v.boxLine, v.picked = line, -1
 	user("ShowWindow", v.box, 5)
 	user("SetFocus", v.box)
 	v.search(v.query, false)
@@ -381,6 +384,7 @@ func (v *view) boxChanged(box uintptr) {
 	for _, t := range v.tabs {
 		if t.box == box {
 			t.stale = true
+			user("SetTimer", v.hwnd, timerOutline, 400, 0) // ngừng gõ một lúc mới dựng lại mục lục
 			if !t.dirty && boxSend(box, emGetModify, 0, 0) != 0 {
 				t.dirty = true
 				v.setTitle()

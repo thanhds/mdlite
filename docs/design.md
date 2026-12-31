@@ -4,7 +4,7 @@ Mục tiêu (31/12/2026): app đọc markdown nhẹ, mở cực nhanh, tốn c�
 
 ## Phạm vi
 
-Có: tiêu đề, danh sách, ô việc, bảng, code, trích dẫn, link, ảnh trên máy, emoji màu, phần YAML đầu file; tìm, chép, đổi cỡ chữ, tự nạp lại, sáng tối theo Windows. Có tab.
+Có: tiêu đề, danh sách, ô việc, bảng, code, trích dẫn, link, ảnh trên máy, emoji màu, phần YAML đầu file; tìm, chép, đổi cỡ chữ, tự nạp lại, sáng tối theo Windows. Có tab và mục lục cố định bên trái.
 
 Không: cây thư mục, tô màu cú pháp, vẽ Mermaid (hiện dạng code), chú thích cuối trang, công thức toán. Một cửa sổ cho mọi file, không nằm khay. Sửa file là sửa mã nguồn (`Ctrl+E`), không có kiểu hai cột. Không sửa thẳng trên trang đã dàn, vì phải viết lại markdown của người dùng.
 
@@ -47,6 +47,7 @@ Máy bận (CPU 75-100%) thì trung vị lên 55-100 ms, file 1 MB lên 190-265 
 - `image.go`: ảnh giải nén ở luồng nền, mỗi lúc một ảnh, thu về cỡ hiển thị rồi trả bộ nhớ. Giải nén ngay lúc vẽ thì một ảnh chụp màn hình đẩy lên 118 ms và 48,5 MB.
 - **Bộ gõ (IME) bị tắt ở luồng chính.** Để bật thì tốn thêm 4 MB và lần vẽ đầu chậm hơn. Tắt là tắt cả luồng, nên ô tìm và hộp chọn file nằm trên luồng riêng. Đừng gộp lại.
 - `tabs.go`: `view` nhúng tab đang hiện, nên đổi tab là đổi một con trỏ. Tiến trình thứ hai gửi đường dẫn qua `WM_COPYDATA` rồi thoát; khoá có tên lo trường hợp mở nhiều file cùng lúc. Ảnh của tab nằm sau được bỏ đi, quay về mới giải nén lại; file của nó cũng chỉ được xem có đổi không lúc quay về.
+- `outline.go`: mục lục lấy từ các khối tiêu đề, vẽ thẳng lên cửa sổ, không phải cửa sổ con. Mục vừa bấm được giữ sáng tới khi cuộn, vì mục ở cuối file không lên tới đầu màn hình được. Lúc sửa thì ngừng gõ 0,4 giây mới dựng lại; bấm sớm hơn thì dựng lại ngay trước khi nhảy.
 - Tự nạp lại: xem giờ sửa file mỗi 0,4 giây, đứng yên hai lần mới đọc.
 
 ## Sửa mã nguồn

@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 	"unsafe"
@@ -17,14 +18,24 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
+const childEnv = "MDLITE_TEST_DESKTOP"
+
+var (
+	inChild  = os.Getenv(childEnv) != ""
+	spawning sync.Mutex
+	slots    = make(chan struct{}, 4) // nhiều hơn thì máy nghẽn, các test có đo thời gian hỏng oan
+)
+
 // onDesktop chạy lại đúng test này trong một tiến trình con trên desktop riêng, nên có cửa sổ thật mà không đụng tới màn hình
 // người đang dùng máy. Trả true khi đang ở trong tiến trình con đó.
 func onDesktop(t *testing.T) bool {
 	t.Helper()
-	const env = "MDLITE_TEST_DESKTOP"
-	if os.Getenv(env) != "" {
+	if inChild {
 		return true
 	}
+	t.Parallel() // mỗi tiến trình con có desktop riêng nên không đụng nhau
+	slots <- struct{}{}
+	defer func() { <-slots }()
 	name := fmt.Sprintf("mdlite-test-%d-%s", os.Getpid(), t.Name())
 	desk := user("CreateDesktopW", uintptr(wstr(name)), 0, 0, 0, 0x10000000, 0)
 	if desk == 0 {
@@ -37,13 +48,15 @@ func onDesktop(t *testing.T) bool {
 	}
 	defer log.Close()
 	out := windows.Handle(log.Fd())
-	windows.SetHandleInformation(out, windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT)
 	si := windows.StartupInfo{Desktop: utf16p(`WinSta0\` + name), Flags: windows.STARTF_USESTDHANDLES, StdOutput: out, StdErr: out}
 	si.Cb = uint32(unsafe.Sizeof(si))
 	var pi windows.ProcessInformation
-	os.Setenv(env, "1")
+	spawning.Lock() // file log chỉ cho đúng tiến trình con này thừa kế, nếu không test khác giữ nó và không xoá được thư mục tạm
+	os.Setenv(childEnv, "1")
+	windows.SetHandleInformation(out, windows.HANDLE_FLAG_INHERIT, windows.HANDLE_FLAG_INHERIT)
 	err = windows.CreateProcess(nil, utf16p(fmt.Sprintf(`"%s" -test.run=^%s$ -test.v -test.timeout=50s`, os.Args[0], t.Name())), nil, nil, true, 0, nil, nil, &si, &pi)
-	os.Unsetenv(env)
+	windows.SetHandleInformation(out, windows.HANDLE_FLAG_INHERIT, 0)
+	spawning.Unlock()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +87,7 @@ type bench struct {
 func newBench(t *testing.T, src string) *bench {
 	runtime.LockOSThread()
 	b := &bench{T: t}
-	settingsKey = `Software\mdlite-test`
+	settingsKey = fmt.Sprintf(`Software\mdlite-test-%d`, os.Getpid())
 	enroll = false
 	setClipboard = func(_ uintptr, s string) { b.clip = s }
 	shellOpen = func(target, args string) { b.opened = append(b.opened, target+" "+args) }
@@ -156,6 +169,7 @@ func (b *bench) shot(name string) {
 	png.Encode(f, m)
 }
 
+//go:uintptrescapes
 func (b *bench) send(msg uint32, wp, lp uintptr) { user("SendMessageW", b.hwnd, uintptr(msg), wp, lp) }
 
 // find trả vị trí trên màn hình của giữa đoạn chữ s.

@@ -360,7 +360,7 @@ func TestEditTyping(t *testing.T) {
 	for k, want := range map[key][2]bool{ // cửa sổ xử lý, ô soạn xử lý; không ai nhận thì phím bị bỏ
 		{'S', true, false}: {true, false}, {'E', true, false}: {true, false}, {vkTab, true, false}: {true, true},
 		{'V', true, false}: {false, true}, {vkLeft, true, true}: {false, true}, {vkControl, true, false}: {false, true},
-		{'L', true, false}: {false, false}, {'B', true, false}: {false, false}, {vkOemPlus, true, false}: {true, false},
+		{'L', true, false}: {false, false}, {'I', true, false}: {false, false}, {'B', true, false}: {true, false}, {vkOemPlus, true, false}: {true, false},
 	} {
 		if got := [2]bool{k.inBox(), k.plainEditing()}; got != want {
 			t.Errorf("Ctrl+%#x: %v, cần %v", k.vk, got, want)
@@ -374,11 +374,15 @@ func TestEditAgain(t *testing.T) {
 		return
 	}
 	b := newBench(t, "x")
+	slow := 0 // máy bận thì lẻ tẻ một hai lần chậm; lỗi cũ thì từ lần thứ năm lần nào cũng chậm
 	for i := range 12 {
 		start := time.Now()
 		b.openSource()
 		if d := time.Since(start); d > time.Second {
-			t.Fatalf("lần %d mở mã nguồn mất %v", i+1, d)
+			t.Logf("lần %d mở mã nguồn mất %v", i+1, d)
+			if slow++; slow > 3 {
+				t.Fatalf("lần %d mở mã nguồn mất %v, đã %d lần chậm", i+1, d, slow)
+			}
 		}
 		b.onKey(key{vk: vkEscape})
 		b.pump(20 * time.Millisecond)

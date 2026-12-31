@@ -25,11 +25,14 @@ Mở file `.md` bằng mdlite, kéo file vào cửa sổ, hoặc `Ctrl+O`. File 
 | `Ctrl+C`, `Ctrl+A` | chép, chọn hết; bấm đúp chọn một từ |
 | `Ctrl+cuộn`, `Ctrl` `+` `-` `0` | cỡ chữ |
 | `Ctrl+Tab`, `Ctrl+Shift+Tab`, `Ctrl+1` tới `Ctrl+9` | đổi tab |
+| `Ctrl+B` | ẩn, hiện mục lục |
 | `Ctrl+E` | đổi giữa đọc và sửa mã nguồn, giữ nguyên chỗ đang xem |
 | `Ctrl+S` | lưu |
 | `Esc`, `Ctrl+W`, bấm con lăn vào tab, dấu × | đóng tab; tab cuối thì đóng cửa sổ |
 
 Trong lúc sửa thì `Esc` quay về đọc chứ không đóng tab.
+
+Mục lục nằm cố định bên trái, sáng mục đang đọc, bấm là nhảy tới; dùng được cả khi đang sửa. Nó gồm ba tầng tiêu đề ngoài cùng, và tự ẩn khi cửa sổ hẹp hoặc file có dưới hai tiêu đề.
 
 File đổi trên đĩa thì tự nạp lại và giữ nguyên chỗ đang đọc. Trỏ vào link hay tab thì địa chỉ hiện trên thanh tiêu đề. Link web mở bằng trình duyệt, link tới file markdown khác mở thành tab, file loại khác thì chỉ chỉ chỗ trong Explorer chứ không mở. Ảnh trên mạng không tự tải, chỉ hiện chữ thay thế.
 
